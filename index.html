@@ -202,6 +202,17 @@
     white-space: nowrap;
   }
 
+  /* ข้อความในป้ายต้องตัดบรรทัดได้ ไม่งั้นล้นกรอบบนมือถือ */
+  .status-row .badge-done,
+  .status-row .badge-next {
+    max-width: 100%;
+    min-width: 0;
+    white-space: normal;
+    text-align: left;
+    line-height: 1.55;
+    border-radius: 16px;
+  }
+
   .status-rows {
     display: flex;
     flex-direction: column;
