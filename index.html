@@ -615,17 +615,29 @@
   }
   .login-btn:hover { filter: brightness(1.1); }
   .login-msg { margin-top: 14px; font-size: 13px; color: var(--danger); min-height: 1em; }
-  .logout-link {
-    font: inherit;
-    font-size: 12px;
-    background: none;
-    border: 0;
-    color: var(--ink-faint);
-    text-decoration: underline;
-    cursor: pointer;
-    padding: 0;
-    margin-left: 10px;
+  /* ---------- ปุ่มบัญชีและแจ้งเตือน (ท้ายหน้า ตาราง 2x2) ---------- */
+  .account-actions {
+    width: 100%;
+    max-width: 380px;
+    margin: 0 auto;
   }
+  .account-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .account-btn {
+    font: inherit;
+    font-size: 12.5px;
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: 9px;
+    color: var(--ink-soft);
+    cursor: pointer;
+    padding: 9px 8px;
+  }
+  .account-btn:hover { background: var(--surface-2); }
+  .account-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
   .device-panel {
     background: var(--surface);
@@ -667,8 +679,7 @@
     <span class="eyebrow">Changan · NEVO Q05 Ultra</span>
     <h1>ตารางบำรุงรักษาตามระยะทาง</h1>
     <p class="sub">อ้างอิงจากตารางบำรุงรักษาอย่างเป็นทางการ — ราคา ณ วันที่ 19 สิงหาคม 2026 (รวม VAT 7%)</p>
-    <a class="app-link" href="https://xxgui2enxx.github.io/ev-calc/">⚡ คำนวณค่าชาร์จ EV</a><button type="button" class="logout-link" id="logoutBtn">ออกจากระบบ</button><button type="button" class="logout-link" id="notifyBtn" hidden>เปิดแจ้งเตือน</button><button type="button" class="logout-link" id="notifyOffBtn" hidden>ปิดแจ้งเตือนเครื่องนี้</button><button type="button" class="logout-link" id="notifyTestBtn" hidden>ทดสอบแจ้งเตือน</button><button type="button" class="logout-link" id="devicesBtn" hidden aria-expanded="false">เครื่องที่รับแจ้งเตือน</button>
-    <div class="device-panel" id="devicePanel" hidden></div>
+    <a class="app-link" href="https://xxgui2enxx.github.io/ev-calc/">⚡ คำนวณค่าชาร์จ EV</a>
   </div>
 
   <div class="status">
@@ -719,6 +730,17 @@
     <div class="foot-line"><span class="dot">·</span><span>ระยะเปลี่ยนอะไหล่อ้างอิงตามระยะทางจริง การใช้งานหนัก/สภาพขับขี่อาจทำให้ต้องเปลี่ยนเร็วกว่ากำหนด</span></div>
     <div class="foot-line"><span class="dot">·</span><span>บริษัทฯ ขอสงวนสิทธิ์ปรับราคาโดยไม่ต้องแจ้งล่วงหน้า</span></div>
     <div class="foot-line hint">·&nbsp;<span>เลือกระยะ กรอกวันที่และเลขไมล์ที่เข้าเช็คจริงแล้วกดบันทึก หรือแตะที่แถวไหนก็ได้เพื่อเลือกรอบนั้นในฟอร์ม — ข้อมูลซิงค์ผ่านอินเทอร์เน็ต เปิดจากเครื่องไหนก็เห็นชุดเดียวกัน <button class="reset-link" id="resetBtn" type="button">ล้างค่า</button></span></div>
+  </div>
+
+  <div class="account-actions">
+    <div class="account-grid">
+      <button type="button" class="account-btn" id="logoutBtn">ออกจากระบบ</button>
+      <button type="button" class="account-btn" id="notifyBtn" hidden>เปิดแจ้งเตือน</button>
+      <button type="button" class="account-btn" id="notifyOffBtn" hidden>ปิดแจ้งเตือนเครื่องนี้</button>
+      <button type="button" class="account-btn" id="notifyTestBtn" hidden>ทดสอบแจ้งเตือน</button>
+      <button type="button" class="account-btn" id="devicesBtn" hidden aria-expanded="false">เครื่องที่รับแจ้งเตือน</button>
+    </div>
+    <div class="device-panel" id="devicePanel" hidden></div>
   </div>
 
 </div>
