@@ -6,6 +6,7 @@
 <title>กำหนดบำรุงรักษา NEVO Q05</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48cmVjdCB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgcng9IjI4IiBmaWxsPSIjZmZmIi8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNjQgNjQpIHNjYWxlKDEuMSkgdHJhbnNsYXRlKC0xMDAgLTgwKSIgZmlsbD0iIzAwNDY4MSI+PHBhdGggZD0iTTYxIDU0QzU0IDU4IDUwIDY1IDUwIDcydjE2YzAgNyA0IDE0IDExIDE4eiIvPjxwYXRoIGQ9Ik0xMzkgNTRjNyA0IDExIDExIDExIDE4djE2YzAgNy00IDE0LTExIDE4eiIvPjxwYXRoIGZpbGwtcnVsZT0iZXZlbm9kZCIgZD0iTTkxIDUzaDE4YTE5IDE5IDAgMCAxIDE5IDE5djE2YTE5IDE5IDAgMCAxLTE5IDE5SDkxYTE5IDE5IDAgMCAxLTE5LTE5VjcyYTE5IDE5IDAgMCAxIDE5LTE5ek05NSA2NmgxMGE5IDkgMCAwIDEgOSA5djEwYTkgOSAwIDAgMS05IDlIOTVhOSA5IDAgMCAxLTktOVY3NWE5IDkgMCAwIDEgOS05eiIvPjwvZz48L3N2Zz4=">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -648,7 +649,7 @@
     <span class="eyebrow">Changan · NEVO Q05 Ultra</span>
     <h1>ตารางบำรุงรักษาตามระยะทาง</h1>
     <p class="sub">อ้างอิงจากตารางบำรุงรักษาอย่างเป็นทางการ — ราคา ณ วันที่ 19 สิงหาคม 2026 (รวม VAT 7%)</p>
-    <a class="app-link" href="https://xxgui2enxx.github.io/ev-calc/">⚡ คำนวณค่าชาร์จ EV</a><button type="button" class="logout-link" id="logoutBtn">ออกจากระบบ</button>
+    <a class="app-link" href="https://xxgui2enxx.github.io/ev-calc/">⚡ คำนวณค่าชาร์จ EV</a><button type="button" class="logout-link" id="logoutBtn">ออกจากระบบ</button><button type="button" class="logout-link" id="notifyBtn" hidden>เปิดแจ้งเตือน</button><button type="button" class="logout-link" id="notifyTestBtn" hidden>ทดสอบแจ้งเตือน</button>
   </div>
 
   <div class="status">
@@ -872,6 +873,12 @@
       dueOut.textContent = "ยังไม่มีข้อมูลการเช็ค — เลือกระยะ กรอกวันที่และเลขไมล์ด้านล่างเพื่อเริ่มบันทึก";
     }
 
+    // ส่งวันครบกำหนดรอบถัดไปให้ตัวแจ้งเตือน
+    if (firebaseReady) {
+      var hasNext = lastRecord && lastRecord.date && nextIndex > doneIndex;
+      syncDue(hasNext ? toISODate(addMonthsISO(lastRecord.date, 12 * (nextIndex - doneIndex))) : null, nextStep.km);
+    }
+
     // round select — rebuild options, keep current selection if still valid, otherwise default to the next pending round
     var roundSelect = document.getElementById("roundSelect");
     var prevSelected = roundSelect.value;
@@ -1077,6 +1084,77 @@
 
   document.getElementById("logoutBtn").addEventListener("click", function () {
     auth.signOut();
+  });
+
+  // ---------- แจ้งเตือนกำหนดเข้าเช็ค (Web Push ผ่าน Cloudflare Worker) ----------
+  // ใส่ URL ของ Worker หลัง deploy ถ้าเว้นว่าง ปุ่มแจ้งเตือนจะถูกซ่อน
+  var NOTIFY_URL = "https://nevo-notify.solarpros.workers.dev";
+  var vapidKey = null;
+  var lastSyncedDue = null;
+
+  function toISODate(d) {
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+
+  function notifyApi(path, body) {
+    return auth.currentUser.getIdToken().then(function (token) {
+      return fetch(NOTIFY_URL + path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify(body)
+      });
+    }).then(function (res) {
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return res.json();
+    });
+  }
+
+  function syncDue(due, km) {
+    var key = due + "|" + km;
+    if (!NOTIFY_URL || !auth || !auth.currentUser || key === lastSyncedDue) return;
+    lastSyncedDue = key;
+    notifyApi("/due", { due: due, km: km }).catch(function (err) {
+      lastSyncedDue = null;
+      console.error("ส่งวันครบกำหนดให้ตัวแจ้งเตือนไม่สำเร็จ:", err);
+    });
+  }
+
+  function enableNotifications() {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+      alert("เครื่องนี้ยังรับแจ้งเตือนไม่ได้\niPhone: เพิ่มเว็บลงหน้าจอโฮมก่อน แล้วเปิดจากไอคอน");
+      return;
+    }
+    // ต้องขออนุญาตเป็นอย่างแรกหลังการกด
+    Notification.requestPermission().then(function (permission) {
+      if (permission !== "granted") throw new Error("ยังไม่ได้อนุญาตแจ้งเตือน");
+      return navigator.serviceWorker.register("sw.js").then(function () { return navigator.serviceWorker.ready; });
+    }).then(function (reg) {
+      var key = Uint8Array.from(atob(vapidKey.replace(/-/g, "+").replace(/_/g, "/")), function (c) { return c.charCodeAt(0); });
+      return reg.pushManager.getSubscription().then(function (sub) {
+        return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      });
+    }).then(function (sub) {
+      return notifyApi("/subscribe", { subscription: sub.toJSON() });
+    }).then(function () {
+      alert("เปิดแจ้งเตือนแล้ว — กด \"ทดสอบแจ้งเตือน\" เพื่อลองได้");
+    }).catch(function (err) {
+      alert("เปิดแจ้งเตือนไม่สำเร็จ: " + err.message);
+    });
+  }
+
+  if (NOTIFY_URL) {
+    fetch(NOTIFY_URL + "/config").then(function (res) { return res.json(); }).then(function (config) {
+      vapidKey = config.publicKey;
+      document.getElementById("notifyBtn").hidden = false;
+      document.getElementById("notifyTestBtn").hidden = false;
+    }).catch(function (err) { console.error("ติดต่อตัวแจ้งเตือนไม่ได้:", err); });
+  }
+
+  document.getElementById("notifyBtn").addEventListener("click", enableNotifications);
+  document.getElementById("notifyTestBtn").addEventListener("click", function () {
+    notifyApi("/test", {}).then(function (r) {
+      alert(r.total ? "ส่งแล้ว " + r.sent + " จาก " + r.total + " เครื่อง" : "ยังไม่มีเครื่องที่เปิดแจ้งเตือน");
+    }).catch(function (err) { alert("ส่งทดสอบไม่สำเร็จ: " + err.message); });
   });
 </script>
 
