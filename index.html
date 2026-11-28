@@ -627,6 +627,24 @@
     margin-left: 10px;
   }
 
+  .device-panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 6px 14px;
+    margin-top: 6px;
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+  .device-row {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 0;
+  }
+  .device-row + .device-row { border-top: 1px solid var(--line); }
+
   @media (max-width: 560px) {
     .status-note .cost { margin-left: 0; }
   }
@@ -649,7 +667,8 @@
     <span class="eyebrow">Changan · NEVO Q05 Ultra</span>
     <h1>ตารางบำรุงรักษาตามระยะทาง</h1>
     <p class="sub">อ้างอิงจากตารางบำรุงรักษาอย่างเป็นทางการ — ราคา ณ วันที่ 19 สิงหาคม 2026 (รวม VAT 7%)</p>
-    <a class="app-link" href="https://xxgui2enxx.github.io/ev-calc/">⚡ คำนวณค่าชาร์จ EV</a><button type="button" class="logout-link" id="logoutBtn">ออกจากระบบ</button><button type="button" class="logout-link" id="notifyBtn" hidden>เปิดแจ้งเตือน</button><button type="button" class="logout-link" id="notifyTestBtn" hidden>ทดสอบแจ้งเตือน</button>
+    <a class="app-link" href="https://xxgui2enxx.github.io/ev-calc/">⚡ คำนวณค่าชาร์จ EV</a><button type="button" class="logout-link" id="logoutBtn">ออกจากระบบ</button><button type="button" class="logout-link" id="notifyBtn" hidden>เปิดแจ้งเตือน</button><button type="button" class="logout-link" id="notifyOffBtn" hidden>ปิดแจ้งเตือนเครื่องนี้</button><button type="button" class="logout-link" id="notifyTestBtn" hidden>ทดสอบแจ้งเตือน</button><button type="button" class="logout-link" id="devicesBtn" hidden aria-expanded="false">เครื่องที่รับแจ้งเตือน</button>
+    <div class="device-panel" id="devicePanel" hidden></div>
   </div>
 
   <div class="status">
@@ -1134,19 +1153,103 @@
         return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
       });
     }).then(function (sub) {
-      return notifyApi("/subscribe", { subscription: sub.toJSON() });
+      return notifyApi("/subscribe", { subscription: sub.toJSON(), label: deviceLabel() });
     }).then(function () {
+      refreshDevices();
       alert("เปิดแจ้งเตือนแล้ว — กด \"ทดสอบแจ้งเตือน\" เพื่อลองได้");
     }).catch(function (err) {
       alert("เปิดแจ้งเตือนไม่สำเร็จ: " + err.message);
     });
   }
 
+  // ---------- จัดการเครื่องที่รับแจ้งเตือน ----------
+  function deviceLabel() {
+    var ua = navigator.userAgent;
+    var os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" :
+      /Windows/.test(ua) ? "Windows" : /Mac/.test(ua) ? "Mac" : "อุปกรณ์อื่น";
+    var browser = navigator.brave ? "Brave" : /Edg/.test(ua) ? "Edge" : /Firefox|FxiOS/.test(ua) ? "Firefox" :
+      /Chrome|CriOS/.test(ua) ? "Chrome" : /Safari/.test(ua) ? "Safari" : "เบราว์เซอร์";
+    return os + " · " + browser;
+  }
+
+  function currentSubscription() {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return Promise.resolve(null);
+    return navigator.serviceWorker.getRegistration().then(function (reg) {
+      return reg ? reg.pushManager.getSubscription() : null;
+    });
+  }
+
+  function renderDevices(devices) {
+    var panel = document.getElementById("devicePanel");
+    panel.textContent = devices.length ? "" : "ยังไม่มีเครื่องที่เปิดแจ้งเตือน";
+    devices.forEach(function (d) {
+      var row = document.createElement("div");
+      row.className = "device-row";
+      var name = document.createElement("span");
+      name.textContent = (d.label || "ไม่ทราบชื่อเครื่อง") + (d.current ? " (เครื่องนี้)" : "") +
+        (d.created_at ? " — เพิ่มเมื่อ " + formatThaiDate(parseISODate(d.created_at)) : "");
+      var remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "row-action-btn row-delete-btn";
+      remove.textContent = "ลบ";
+      remove.addEventListener("click", function () {
+        if (d.current) { disableNotifications(); return; }
+        if (!confirm("หยุดส่งแจ้งเตือนไปที่ " + (d.label || "เครื่องนี้") + " ใช่หรือไม่?")) return;
+        notifyApi("/remove", { id: d.id }).then(refreshDevices)
+          .catch(function (err) { alert("ลบไม่สำเร็จ: " + err.message); });
+      });
+      row.appendChild(name);
+      row.appendChild(remove);
+      panel.appendChild(row);
+    });
+  }
+
+  function refreshDevices() {
+    if (!NOTIFY_URL || !auth.currentUser) return Promise.resolve();
+    return currentSubscription().then(function (sub) {
+      return notifyApi("/devices", { endpoint: sub ? sub.endpoint : null }).then(function (devices) {
+        var mine = devices.filter(function (d) { return d.current; })[0];
+        document.getElementById("notifyBtn").hidden = !!mine;
+        document.getElementById("notifyOffBtn").hidden = !mine;
+        renderDevices(devices);
+        // เครื่องที่สมัครไว้ก่อนมีช่องชื่อ: เติมชื่อให้
+        if (mine && !mine.label) {
+          return notifyApi("/subscribe", { subscription: sub.toJSON(), label: deviceLabel() }).then(refreshDevices);
+        }
+      });
+    }).catch(function (err) { console.error("โหลดรายการเครื่องไม่สำเร็จ:", err); });
+  }
+
+  function disableNotifications() {
+    if (!confirm("ปิดแจ้งเตือนของเครื่องนี้ ใช่หรือไม่?")) return;
+    currentSubscription().then(function (sub) {
+      if (!sub) return;
+      // ลบฝั่งเซิร์ฟเวอร์ก่อน ถ้าไม่สำเร็จจะได้ลองใหม่ได้
+      return notifyApi("/remove", { endpoint: sub.endpoint }).then(function () { return sub.unsubscribe(); });
+    }).then(refreshDevices).catch(function (err) { alert("ปิดแจ้งเตือนไม่สำเร็จ: " + err.message); });
+  }
+
+  document.getElementById("notifyOffBtn").addEventListener("click", disableNotifications);
+  document.getElementById("devicesBtn").addEventListener("click", function () {
+    var panel = document.getElementById("devicePanel");
+    panel.hidden = !panel.hidden;
+    this.setAttribute("aria-expanded", String(!panel.hidden));
+    if (!panel.hidden) refreshDevices();
+  });
+
+  auth.onAuthStateChanged(function (user) {
+    if (user) { refreshDevices(); return; }
+    document.getElementById("devicePanel").hidden = true;
+    document.getElementById("devicePanel").textContent = "";
+  });
+
   if (NOTIFY_URL) {
     fetch(NOTIFY_URL + "/config").then(function (res) { return res.json(); }).then(function (config) {
       vapidKey = config.publicKey;
       document.getElementById("notifyBtn").hidden = false;
       document.getElementById("notifyTestBtn").hidden = false;
+      document.getElementById("devicesBtn").hidden = false;
+      refreshDevices();
     }).catch(function (err) { console.error("ติดต่อตัวแจ้งเตือนไม่ได้:", err); });
   }
 
